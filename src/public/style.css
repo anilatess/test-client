@@ -1,0 +1,37 @@
+#log {
+    background: #0b0f14;
+    color: #c9d1d9;
+    font-family: ui-monospace, "Cascadia Code", Menlo, monospace;
+    font-size: 12.5px;
+    height: 60vh;
+    overflow-y: auto;
+    white-space: pre-wrap;
+  }
+  .log-line { display: block; }
+  .log-ok { color: #75cf81; }
+  .log-err { color: #f85149; }
+  .log-info { color: #58a6ff; }
+  .log-muted { color: #8b949e; }
+
+
+  .panel-body {
+    background-color: rgb(17 22 26) !important;
+  }
+
+  .panel-item {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .panel-container {
+    padding:  1rem;
+    border-radius: 8px;
+    background-color: #fffffd;
+  }
+
+
+  .line-name {
+    text-align: center;
+  }

@@ -1,0 +1,676 @@
+/* Shared stage shell + per-mechanic visualizer styles (test client) */
+
+#stageSection {
+  background: #10151c;
+  border-radius: 8px;
+  padding: 1rem;
+  color: #e6edf3;
+}
+
+#stageMount {
+  min-height: 120px;
+}
+
+/* shared HUD + notes ------------------------------------------------ */
+.stage-hud {
+  min-width: 240px;
+  flex: 1;
+}
+.stage-hud .stage-stat {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-bottom: 1px dashed #263241;
+  font-size: 13px;
+}
+.stage-hud .stage-stat b {
+  color: #ffd166;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.stage-notes {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid #263241;
+  max-height: 220px;
+  overflow-y: auto;
+  font-family: ui-monospace, "Cascadia Code", Menlo, monospace;
+  font-size: 11.5px;
+}
+.stage-note { color: #8b949e; padding: 1px 0; }
+.stage-note.ok { color: #75cf81; }
+.stage-note.err { color: #f85149; }
+.stage-note.warn { color: #ffd166; }
+
+.stage-flow-layout,
+.stage-line-layout,
+.stage-cascade-layout {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+/* ================================================================== */
+/* FLOW (Bloom Shot)                                                   */
+/* ================================================================== */
+.bloom-board {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, 72px);
+  grid-template-rows: repeat(5, 72px);
+  gap: 6px;
+  padding: 10px;
+  background: #0b0f14;
+  border: 1px solid #1f2933;
+  border-radius: 10px;
+  overflow: visible;
+}
+
+.bloom-cell {
+  position: relative;
+  border-radius: 8px;
+  background: #151c25;
+  border: 1px solid #202b38;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  will-change: transform;
+}
+
+.bloom-cell.is-flower {
+  border-color: var(--flower);
+  background:
+    linear-gradient(
+      to top,
+      color-mix(in srgb, var(--flower) 45%, #10151c) calc(var(--fill) * 100%),
+      #151c25 calc(var(--fill) * 100%)
+    );
+}
+
+.bloom-petals {
+  font-size: 24px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+  line-height: 1;
+}
+
+.bloom-tag {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.75);
+  margin-top: 2px;
+}
+
+.bloom-cell.is-scatter {
+  border-color: #ffd166;
+  background: radial-gradient(circle at 50% 40%, #4d3b10, #151c25 75%);
+}
+.bloom-cell.is-scatter .bloom-symbol {
+  font-size: 26px;
+  color: #ffd166;
+}
+
+.bloom-cell.is-wild {
+  border-color: #c8b6ff;
+  background: radial-gradient(circle at 50% 35%, #322a4d, #151c25 78%);
+}
+.bloom-cell.is-wild .bloom-symbol {
+  font-size: 20px;
+  font-weight: 800;
+  color: #c8b6ff;
+}
+.bloom-wild-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  justify-content: center;
+  max-width: 56px;
+  margin-top: 3px;
+}
+.bloom-wild-dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.bloom-mult {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: #ffd166;
+  color: #201500;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+.bloom-cell.is-source {
+  outline: 2px solid rgba(255, 255, 255, 0.55);
+  outline-offset: -2px;
+}
+
+.bloom-fly {
+  position: absolute;
+  top: -7px;
+  left: -7px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: 0 0 8px 2px rgba(255, 255, 255, 0.35);
+  z-index: 20;
+  pointer-events: none;
+}
+
+.bloom-cell.is-bloom {
+  animation: bloomPulse 0.55s ease-in-out;
+  z-index: 5;
+}
+@keyframes bloomPulse {
+  0% { transform: scale(1); box-shadow: none; }
+  40% { transform: scale(1.18); box-shadow: 0 0 18px 6px rgba(255, 209, 102, 0.7); }
+  100% { transform: scale(1); box-shadow: none; }
+}
+
+.bloom-win-pop {
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffd166;
+  text-shadow: 0 1px 3px #000;
+  white-space: nowrap;
+  animation: winRise 0.9s ease-out forwards;
+  z-index: 15;
+  pointer-events: none;
+}
+@keyframes winRise {
+  from { opacity: 1; margin-top: 0; }
+  to { opacity: 0; margin-top: -18px; }
+}
+
+.bloom-cell.is-tiled {
+  animation: tileGlow 0.35s ease-in-out;
+}
+@keyframes tileGlow {
+  50% { box-shadow: inset 0 0 0 2px #ffd166; }
+}
+
+.bloom-tile-pop {
+  position: absolute;
+  bottom: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 12px;
+  font-weight: 800;
+  color: #9cff9c;
+  text-shadow: 0 1px 3px #000;
+  white-space: nowrap;
+  animation: tilePop 0.7s ease-out forwards;
+  z-index: 16;
+  pointer-events: none;
+}
+@keyframes tilePop {
+  0% { opacity: 0; transform: translate(-50%, 6px) scale(0.6); }
+  35% { opacity: 1; transform: translate(-50%, 0) scale(1.1); }
+  100% { opacity: 0; transform: translate(-50%, -6px) scale(1); }
+}
+
+.bloom-cell.is-removing {
+  animation: dissolve 0.32s ease-in forwards;
+}
+@keyframes dissolve {
+  to { transform: scale(0.4); opacity: 0; }
+}
+
+/* ================================================================== */
+/* LINE                                                                */
+/* ================================================================== */
+/* shared cheat-tool panel (force + seed) ----------------------------- */
+.stage-cheat {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+  margin-bottom: 12px;
+}
+.stage-cheat label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: #8b949e;
+}
+.stage-cheat select,
+.stage-cheat input {
+  min-width: 120px;
+}
+.stage-cheat small {
+  flex-basis: 100%;
+  color: #8b949e;
+  font-size: 11px;
+}
+
+/* legacy alias */
+.line-cheat { /* noop — migrated to .stage-cheat */ }
+
+.line-cell.has-coin {
+  box-shadow: inset 0 0 0 2px #fbbf24;
+}
+.line-cell.has-tile {
+  box-shadow: inset 0 0 0 2px #0ea5e9;
+}
+.line-cell.has-coin .line-name,
+.line-cell.has-tile .line-name {
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.line-board {
+  --line-cell: 72px;
+  position: relative;
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  background: #0b0f14;
+  border: 1px solid #1f2933;
+  border-radius: 10px;
+}
+.line-cell {
+  position: relative;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--sym) 30%, #151c25);
+  border: 1px solid color-mix(in srgb, var(--sym) 55%, #202b38);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.line-sym {
+  font-size: 22px;
+  font-weight: 800;
+  color: #fff;
+  line-height: 1;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+.line-name {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.78);
+  margin-top: 3px;
+}
+.stage-cash-tree .line-cell.ct-coin {
+  box-shadow: inset 0 0 0 2px #fbbf24;
+}
+.stage-cash-tree .line-cell.is-trigger {
+  box-shadow: inset 0 0 0 3px #f59e0b;
+  animation: ctPulse 0.9s ease-in-out infinite;
+}
+.stage-cash-tree .line-cell.is-wild-col {
+  box-shadow: inset 0 0 0 2px #38bdf8;
+}
+@keyframes ctPulse {
+  50% {
+    filter: brightness(1.25);
+  }
+}
+
+.line-cell.is-dim { opacity: 0.28; }
+.line-cell.is-win {
+  animation: lineWin 0.9s ease-in-out;
+  box-shadow: 0 0 14px 3px rgba(255, 209, 102, 0.7);
+  border-color: #ffd166;
+  z-index: 4;
+}
+@keyframes lineWin {
+  0%, 100% { transform: scale(1); }
+  45% { transform: scale(1.12); }
+}
+.line-win-pop {
+  position: absolute;
+  top: -16px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffd166;
+  text-shadow: 0 1px 3px #000;
+  white-space: nowrap;
+  z-index: 12;
+  pointer-events: none;
+}
+
+/* ================================================================== */
+/* CASCADE                                                             */
+/* ================================================================== */
+.casc-board {
+  --casc-cell: 60px;
+  position: relative;
+  display: grid;
+  gap: 5px;
+  padding: 10px;
+  background: #0b0f14;
+  border: 1px solid #1f2933;
+  border-radius: 10px;
+}
+.casc-cell {
+  position: relative;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--sym) 32%, #151c25);
+  border: 1px solid color-mix(in srgb, var(--sym) 55%, #202b38);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.casc-cell.is-empty {
+  background: #0d1219;
+  border-style: dashed;
+  border-color: #1a232e;
+}
+.casc-sym {
+  font-size: 18px;
+  font-weight: 800;
+  color: #fff;
+  line-height: 1;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+.casc-name {
+  font-size: 8px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.75);
+  margin-top: 2px;
+}
+.casc-cell.is-explode {
+  animation: cascExplode 0.5s ease-in;
+  box-shadow: 0 0 16px 4px rgba(255, 118, 118, 0.8);
+  border-color: #ff7676;
+  z-index: 4;
+}
+@keyframes cascExplode {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.15); box-shadow: 0 0 20px 6px rgba(255, 118, 118, 0.9); }
+  100% { transform: scale(0.9); opacity: 0.55; }
+}
+.casc-mult {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: #ffd166;
+  color: #201500;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+/* ================================================================== */
+/* RUSH HOUR                                                           */
+/* ================================================================== */
+.rush-layout {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.rush-game {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid #1f2933;
+  background: #0b0f14;
+}
+
+.rush-officer {
+  position: absolute;
+  z-index: 5;
+  width: 52px;
+  height: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #dbeafe;
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(145deg, #2563eb, #f8fafc);
+  box-shadow: 0 0 12px rgba(96, 165, 250, 0.5);
+}
+
+.rush-officer span {
+  color: #0f2f67;
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: 0 1px 1px rgba(255, 255, 255, 0.85);
+}
+
+.rush-officer small {
+  color: #071a3a;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.rush-officer.did-fire {
+  border-color: #ffd166;
+  box-shadow: 0 0 16px 4px rgba(255, 209, 102, 0.75);
+  animation: rushOfficerFire 0.55s ease-out;
+}
+
+@keyframes rushOfficerFire {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.22); filter: brightness(1.45); }
+  100% { transform: scale(1); }
+}
+
+.rush-officer-0 { top: 16px; left: 16px; }
+.rush-officer-1 { top: 16px; right: 16px; }
+.rush-officer-2 { right: 16px; bottom: 16px; }
+.rush-officer-3 { bottom: 16px; left: 16px; }
+
+.rush-middle {
+  display: flex;
+  gap: 6px;
+}
+
+.rush-edge {
+  display: grid;
+  gap: 6px;
+}
+
+.rush-top,
+.rush-bottom {
+  grid-template-columns: repeat(4, 64px);
+  margin-left: 70px;
+}
+
+.rush-side {
+  grid-template-rows: repeat(4, 64px);
+}
+
+.rush-fx-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.rush-car-token {
+  position: absolute;
+  z-index: 7;
+  width: 58px;
+  height: 58px;
+  margin-left: -29px;
+  margin-top: -29px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 2px solid #fff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  transition: opacity 0.12s ease;
+}
+
+.rush-car-token.is-exiting {
+  opacity: 0;
+  transform: scale(0.85);
+}
+
+.rush-car-token.car-compact { background: #255957; }
+.rush-car-token.car-sedan { background: #315b8a; }
+.rush-car-token.car-suv { background: #6b4d87; }
+.rush-car-token.car-sport { background: #943f3f; }
+.rush-car-token.car-truck { background: #74501f; }
+
+.rush-car-token .rush-arrow {
+  font-size: 22px;
+  color: #fff;
+}
+
+.rush-car-token small {
+  margin-top: 2px;
+  font-size: 8px;
+  color: #fff;
+  letter-spacing: 0.08em;
+}
+
+.rush-board {
+  display: grid;
+  grid-template-columns: repeat(4, 64px);
+  grid-template-rows: repeat(4, 64px);
+  grid-auto-flow: column;
+  gap: 6px;
+}
+
+.rush-cell,
+.rush-slot {
+  border-radius: 8px;
+  border: 1px solid #2b3949;
+  min-width: 64px;
+  min-height: 64px;
+}
+
+.rush-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  color: #fff;
+  background: #17212c;
+}
+
+.rush-cell.is-empty {
+  border-style: dashed;
+  background: #0d1219;
+}
+
+.rush-cell.is-path {
+  box-shadow: inset 0 0 0 2px rgba(88, 166, 255, 0.45);
+  background-image: linear-gradient(
+    135deg,
+    rgba(88, 166, 255, 0.12) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgba(88, 166, 255, 0.12) 50%,
+    rgba(88, 166, 255, 0.12) 75%,
+    transparent 75%
+  );
+  background-size: 12px 12px;
+}
+
+.rush-cell.is-path-active {
+  box-shadow: inset 0 0 0 2px #58a6ff;
+  filter: brightness(1.15);
+}
+
+.rush-cell.car-compact { background: #255957; }
+.rush-cell.car-sedan { background: #315b8a; }
+.rush-cell.car-suv { background: #6b4d87; }
+.rush-cell.car-sport { background: #943f3f; }
+.rush-cell.car-truck { background: #74501f; }
+
+.rush-arrow {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.rush-cell small {
+  margin-top: 4px;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+}
+
+.rush-slot {
+  position: relative;
+  color: #aebdca;
+  background: #121a23;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.rush-slot.is-selected {
+  color: #fff;
+  border-color: #58a6ff;
+  background: #17385d;
+}
+
+.rush-slot.is-boosted {
+  box-shadow: inset 0 0 0 2px #ffd166;
+}
+
+.rush-slot.is-exit {
+  background: #3d3320;
+  border-color: #ffd166;
+}
+
+.rush-slot.is-win {
+  background: #1e512e;
+  border-color: #75cf81;
+}
+
+.rush-slot b {
+  display: block;
+  color: #ffd166;
+  font-size: 11px;
+}
+
+.rush-slot-odds {
+  display: block;
+  color: #aebdca;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.rush-slot.is-selected .rush-slot-odds {
+  color: #fff;
+}
+
+.rush-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
