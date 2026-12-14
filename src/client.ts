@@ -1,19 +1,12 @@
-import { AsyncLocalStorage } from "async_hooks";
+export interface IntegrationConfig {
+  serviceUrl: string;
+  apiKey: string;
+  apiVersion: string;
+}
 
-export const integrationContext = new AsyncLocalStorage<{
-  integrationServiceUrl: string;
-  integrationApiKey: string;
-  integrationApiVersion: string;
-}>();
+type Endpoint = "me" | "sessions" | "games";
 
-// request wrapper for communication with integration service uses nodes.fetch
-const INTEGRATION_API_ENDPOINTS = {
-  me: "me",
-  sessions: "sessions",
-  games: "games",
-};
-
-interface IntegrationAPIResponse<T> {
+interface IntegrationApiResponse<T> {
   data: T;
   error?: {
     code: string;
@@ -21,43 +14,53 @@ interface IntegrationAPIResponse<T> {
   };
 }
 
-export async function makeHTTPRequest<TResponse = any>(
-  endpoint: keyof typeof INTEGRATION_API_ENDPOINTS,
-  options: RequestInit,
-): Promise<TResponse> {
-  try {
-    const context = integrationContext.getStore();
+export class IntegrationError extends Error {
+  constructor(
+    message: string,
+    readonly code: string = "INTEGRATION_ERROR",
+  ) {
+    super(message);
+    this.name = "IntegrationError";
+  }
+}
 
-    if (!context) {
-      throw new Error(`[test-client] Integration context not found`);
+export class IntegrationClient {
+  constructor(private readonly config: IntegrationConfig) {}
+
+  get<T = unknown>(endpoint: Endpoint): Promise<T> {
+    return this.request<T>(endpoint, { method: "GET" });
+  }
+
+  post<T = unknown>(endpoint: Endpoint, body: unknown): Promise<T> {
+    return this.request<T>(endpoint, { method: "POST", body: JSON.stringify(body) });
+  }
+
+  private async request<T>(endpoint: Endpoint, options: RequestInit): Promise<T> {
+    const { serviceUrl, apiVersion, apiKey } = this.config;
+
+    const response = await fetch(`${serviceUrl}/${apiVersion}/${endpoint}`, {
+      ...options,
+      headers: {
+        ...options.headers,
+        "x-api-key": apiKey,
+        "x-service-id": "games-test-client",
+        "Content-Type": "application/json",
+      },
+    });
+
+    if (!response.ok) {
+      throw new IntegrationError(
+        `HTTP request to ${endpoint} failed with status ${response.status}`,
+        `HTTP_${response.status}`,
+      );
     }
 
-    options.headers = {
-      ...options.headers,
-      "x-api-key": context.integrationApiKey,
-      "x-service-id": "games-test-client",
-      "Content-Type": "application/json",
-    };
+    const payload = (await response.json()) as IntegrationApiResponse<T>;
 
-    const url = `${context.integrationServiceUrl}/${context.integrationApiVersion}/${endpoint}`;
-    const request = await fetch(url, options);
-
-    if (!request.ok) {
-      throw new Error(`[test-client] HTTP request failed with status ${request.status}`);
+    if (payload.error) {
+      throw new IntegrationError(payload.error.message, payload.error.code);
     }
 
-    const response = (await request.json()) as IntegrationAPIResponse<TResponse>;
-
-    // if error
-    if (response.error) {
-      throw response.error;
-    }
-
-    return response.data;
-  } catch (error) {
-    console.error(
-      `[test-client] Error making HTTP request to ${endpoint}: ${JSON.stringify(error, null, 2)}`,
-    );
-    throw error;
+    return payload.data;
   }
 }

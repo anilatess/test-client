@@ -1,9 +1,15 @@
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import express, { Express, NextFunction } from "express";
-import { integrationContext, makeHTTPRequest } from "./client";
+import express, {
+  type ErrorRequestHandler,
+  type Express,
+  type Request,
+  type RequestHandler,
+  type Response,
+} from "express";
+import { IntegrationClient, IntegrationError } from "./client";
 
-interface ITestClientOptions {
+export interface TestClientOptions {
   integrationServiceUrl: string;
   integrationApiKey: string;
   integrationApiVersion: string;
@@ -11,92 +17,116 @@ interface ITestClientOptions {
   port: number;
 }
 
-export const createTestClientApp = (options: Partial<ITestClientOptions>): Express | null => {
-  const {
-    integrationServiceUrl,
-    integrationApiKey,
-    integrationApiVersion,
-    port = 3999,
-    gameServerUrl,
-  } = options;
-  const __dirname = dirname(fileURLToPath(import.meta.url));
+interface CreateSessionBody {
+  gameId?: string;
+  mode?: "demo" | "real";
+  currency?: string;
+  externalUserId?: string;
+}
 
-  if (!integrationServiceUrl || !integrationApiKey || !integrationApiVersion || !gameServerUrl) {
-    console.error(
-      `[test-client] Cant't launch test client because received missing configurations`,
-    );
+// Express 4 async hataları kendisi yakalamaz. Her route'ta try/catch yazmak yerine bir kez sarıyoruz.
+const asyncRoute =
+  (handler: (req: Request, res: Response) => Promise<void>): RequestHandler =>
+  (req, res, next) => {
+    handler(req, res).catch(next);
+  };
 
-    return null;
+export class TestClientApp {
+  private readonly app: Express = express();
+  private readonly integration: IntegrationClient;
+
+  constructor(private readonly options: TestClientOptions) {
+    this.integration = new IntegrationClient({
+      serviceUrl: options.integrationServiceUrl,
+      apiKey: options.integrationApiKey,
+      apiVersion: options.integrationApiVersion,
+    });
+
+    this.registerMiddleware();
+    this.registerRoutes();
+    this.registerErrorHandler();
   }
 
-  // set the integration context
-  integrationContext.enterWith({
-    integrationServiceUrl,
-    integrationApiKey,
-    integrationApiVersion,
-  });
+  start(): Express {
+    const { port } = this.options;
+    this.app.listen(port, () =>
+      console.log(`game test client running on http://localhost:${port}`),
+    );
+    return this.app;
+  }
 
-  const app = express();
+  private registerMiddleware(): void {
+    const publicDir = join(dirname(fileURLToPath(import.meta.url)), "public");
+    this.app.use(express.json());
+    this.app.use(express.static(publicDir));
+  }
 
-  app.use(express.json());
-  app.use(express.static(join(__dirname, "public")));
+  private registerRoutes(): void {
+    this.app.get("/api/config", this.getConfig);
+    this.app.get("/api/games", asyncRoute(this.getGames));
+    this.app.post("/api/session", asyncRoute(this.createSession));
+  }
 
-  app.get("/api/config", async (req, res, next) => {
-    try {
-      res.json({
-        gameServerUrl,
-      });
-    } catch (err) {
-      next(err);
-    }
-  });
+  // Arrow function alanı: `this` sınıfa bağlı kalır. Normal metot olarak verseydik kaybolurdu.
+  private getConfig: RequestHandler = (_req, res) => {
+    res.json({ gameServerUrl: this.options.gameServerUrl });
+  };
 
-  app.get("/api/games", async (req, res, next) => {
-    try {
-      const r = await makeHTTPRequest("games", { method: "GET" });
-      res.json(r);
-    } catch (err) {
-      next(err);
-    }
-  });
+  private getGames = async (_req: Request, res: Response): Promise<void> => {
+    res.json(await this.integration.get("games"));
+  };
 
-  // create a test session; demo uses Redis/demo wallet, real uses Mongo/real wallet.
-  app.post("/api/session", async (req, res, next) => {
+  // demo oturum Redis/demo wallet, real oturum Mongo/real wallet kullanır.
+  private createSession = async (req: Request, res: Response): Promise<void> => {
     const {
       gameId,
       mode = "demo",
       currency = "USD",
       externalUserId = `PLR-${Date.now()}`,
-    } = req.body ?? {};
-    try {
-      const r = await makeHTTPRequest("sessions", {
-        method: "POST",
-        body: JSON.stringify({
-          mode,
-          gameId,
-          currency,
-          externalUserId,
-        }),
+    } = (req.body ?? {}) as CreateSessionBody;
+
+    const session = await this.integration.post("sessions", {
+      mode,
+      gameId,
+      currency,
+      externalUserId,
+    });
+    res.json(session); // { sessionToken, launchUrl }
+  };
+
+  private registerErrorHandler(): void {
+    const handler: ErrorRequestHandler = (err: unknown, _req, res, _next) => {
+      console.error("[test-client] Error in test client:", err);
+
+      res.status(500).json({
+        code: err instanceof IntegrationError ? err.code : "INTERNAL_SERVER_ERROR",
+        message: err instanceof Error ? err.message : String(err),
       });
-
-      res.json(r); // { sessionToken, launchUrl }
-    } catch (err) {
-      next(err);
-    }
-  });
-
-  app.use((err: Error, req: express.Request, res: express.Response, next: NextFunction) => {
-    console.error("Error in test client", JSON.stringify(err, null, 2));
-
-    const payload = {
-      code: (err as any).code ?? "INTERNAL_SERVER_ERROR",
-      message: err.message,
     };
+    this.app.use(handler);
+  }
+}
 
-    res.status(500).json(payload);
-  });
+// Paketin dışa açık API'si aynı kaldı: index.ts ve bu fonksiyonu kullanan paketler etkilenmez.
+export const createTestClientApp = (options: Partial<TestClientOptions>): Express | null => {
+  const {
+    integrationServiceUrl,
+    integrationApiKey,
+    integrationApiVersion,
+    gameServerUrl,
+    port = 3999,
+  } = options;
 
-  app.listen(port, () => console.log(`game test client  running on http://localhost:${port}`));
+  if (!integrationServiceUrl || !integrationApiKey || !integrationApiVersion || !gameServerUrl) {
+    console.error("[test-client] Can't launch test client because received missing configurations");
+    return null;
+  }
 
-  return app;
+  return new TestClientApp({
+    integrationServiceUrl,
+    integrationApiKey,
+    integrationApiVersion,
+    gameServerUrl,
+    port,
+  }).start();
 };
