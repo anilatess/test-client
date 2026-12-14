@@ -1,6 +1,6 @@
 import { GridStage, LINE_SKIN, stat, type GridWin } from "./grid-stage.js";
 import { stageBus } from "../stage-bus.js";
-import { clone, colorForId, el, money, roundMoney, sleep, wait } from "../stage-kit.js";
+import { clone, colorForId, money, roundMoney, sleep, wait } from "../stage-kit.js";
 
 interface Win extends Omit<GridWin, "positions"> {
   positions: number[] | number[][]; // payline: reel başına satır, scatter: [col,row] listesi
@@ -138,12 +138,6 @@ class LineStage extends GridStage<LineRound, LineHistory> {
     });
   }
 
-  protected override clearHighlights(): void {
-    super.clearHighlights();
-    if (!this.isMounted) return;
-    for (const pop of this.board.querySelectorAll(".line-win-pop")) pop.remove();
-  }
-
   private stopLoop(): void {
     if (this.loop) this.loop.cancelled = true;
     this.loop = null;
@@ -160,14 +154,7 @@ class LineStage extends GridStage<LineRound, LineHistory> {
     const rows = win.positions as number[];
     this.highlightLine(rows);
 
-    if (withPop) {
-      const anchor = this.cellEl(0, rows[0]);
-      if (anchor) {
-        const pop = el("div", "line-win-pop");
-        pop.textContent = `line ${win.line} · +${money(win.payout)}`;
-        anchor.appendChild(pop);
-      }
-    }
+    if (withPop) this.addPop(this.cellEl(0, rows[0]), `line ${win.line} · +${money(win.payout)}`);
   }
 
   private highlightSymbol(symbol: number): void {

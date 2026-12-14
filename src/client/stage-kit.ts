@@ -1,15 +1,20 @@
 import { stageConfig } from "./stage-config.js";
 
-/** Sayıyı, sayı-string'i ya da Mongo'nun { $numberDecimal } biçimini "12.50" gibi yazıya çevirir. */
-export function money(value: unknown): string {
-  if (value == null) return "0.00";
+/** Sayı, sayı-string'i ya da Mongo'nun { $numberDecimal } biçimini sayıya çevirir; olmazsa 0. */
+export function toNumber(value: unknown): number {
+  if (value == null) return 0;
 
   if (typeof value === "object" && "$numberDecimal" in value) {
-    return money(value.$numberDecimal);
+    return toNumber(value.$numberDecimal);
   }
 
   const n = Number(value);
-  return Number.isFinite(n) ? n.toFixed(2) : "0.00";
+  return Number.isFinite(n) ? n : 0;
+}
+
+/** "12.50" gibi iki haneli yazı. */
+export function money(value: unknown): string {
+  return toNumber(value).toFixed(2);
 }
 
 export function roundMoney(value: unknown): number {

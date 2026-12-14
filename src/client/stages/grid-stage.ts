@@ -85,6 +85,9 @@ export abstract class GridStage<TRound, THistory> extends BaseStage<TRound, THis
 
   protected readonly timing = { reveal: 120, win: 700, pause: 350 };
 
+  // clearHighlights'ın temizlediği sınıflar. Alt sınıf kendi sınıflarını ekleyebilir.
+  protected readonly highlightClasses: readonly string[] = ["is-win", "is-dim"];
+
   // mount sırasında bulunan [data-hud] elemanları. Başka stage mount edilince
   // bunlar DOM'dan kopar, böylece eski stage'in animasyon döngüleri kendiliğinden durur.
   private fields = new Map<string, HTMLElement>();
@@ -183,19 +186,28 @@ export abstract class GridStage<TRound, THistory> extends BaseStage<TRound, THis
 
   protected clearHighlights(): void {
     if (!this.isMounted) return;
-    for (const cell of this.cells()) cell.classList.remove("is-win", "is-dim");
+    for (const cell of this.cells()) cell.classList.remove(...this.highlightClasses);
+    for (const pop of this.board.querySelectorAll(".line-win-pop")) pop.remove();
+  }
+
+  /** Hücrenin üstüne küçük kazanç etiketi koyar. */
+  protected addPop(cell: HTMLElement | null, text: string): void {
+    if (!cell) return;
+    const pop = el("div", "line-win-pop");
+    pop.textContent = text;
+    cell.appendChild(pop);
   }
 
   protected dimAll(): void {
     for (const cell of this.cells()) cell.classList.add("is-dim");
   }
 
-  protected markWin(positions: readonly (readonly number[])[]): void {
+  protected markWin(positions: readonly (readonly number[])[], className = "is-win"): void {
     for (const [col, row] of positions) {
       const cell = this.cellEl(col, row);
       if (!cell) continue;
       cell.classList.remove("is-dim");
-      cell.classList.add("is-win");
+      cell.classList.add(className);
     }
   }
 
