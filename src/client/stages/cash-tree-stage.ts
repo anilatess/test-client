@@ -1,4 +1,5 @@
 /** Cash Tree: sunucu otoriteli görselleştirici (outcomes[] protokolü). */
+import { registerStage } from "./registry.js";
 import { GridStage, LINE_SKIN, stat, type GridSkin } from "./grid-stage.js";
 import { stageBus } from "../stage-bus.js";
 import { colorForId, money, roundMoney, sleep, toNumber, wait } from "../stage-kit.js";
@@ -348,4 +349,4 @@ class CashTreeStage extends GridStage<unknown, CashTreeHistory> {
   }
 }
 
-window.GameStages["cash-tree"] = new CashTreeStage();
+registerStage("cash-tree", new CashTreeStage());

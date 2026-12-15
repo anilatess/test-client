@@ -1,3 +1,4 @@
+import { registerStage } from "./registry.js";
 import {
   GridStage,
   LINE_SKIN,
@@ -156,4 +157,4 @@ class TripleDragonStage extends GridStage<TripleDragonRound, TripleDragonRound> 
   }
 }
 
-window.GameStages["triple-dragon"] = new TripleDragonStage();
+registerStage("triple-dragon", new TripleDragonStage());

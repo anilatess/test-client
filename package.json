@@ -8,13 +8,13 @@
   "exports": {
     ".": "./src/index.ts"
   },
-"scripts": {
-  "dev": "tsx watch --env-file=.env src/server.ts",
-  "dev:client": "tsc -p src/client --watch --preserveWatchOutput",
-  "build:client": "tsc -p src/client",
-  "start": "npm run build:client && tsx --env-file=.env src/server.ts",
-  "typecheck": "tsc --noEmit && tsc -p src/client --noEmit"
-},
+  "scripts": {
+    "dev": "tsx watch --env-file=.env src/server.ts",
+    "dev:client": "tsc -p src/client --watch --preserveWatchOutput",
+    "build:client": "tsc -p src/client",
+    "start": "npm run build:client && tsx --env-file=.env src/server.ts",
+    "typecheck": "tsc --noEmit && tsc -p src/client --noEmit"
+  },
   "dependencies": {
     "express": "^4.18.1"
   },

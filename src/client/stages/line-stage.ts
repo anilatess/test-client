@@ -1,3 +1,4 @@
+import { registerStage } from "./registry.js";
 import { GridStage, LINE_SKIN, stat, type GridWin } from "./grid-stage.js";
 import { stageBus } from "../stage-bus.js";
 import { clone, colorForId, money, roundMoney, sleep, wait } from "../stage-kit.js";
@@ -185,4 +186,4 @@ class LineStage extends GridStage<LineRound, LineHistory> {
   }
 }
 
-window.GameStages.line = new LineStage();
+registerStage("line", new LineStage());

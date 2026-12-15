@@ -1,3 +1,4 @@
+import { registerStage } from "./registry.js";
 import { GridStage, stat, type GridSkin } from "./grid-stage.js";
 import { stageBus } from "../stage-bus.js";
 import { clone, colorForId, el, money, roundMoney, sleep } from "../stage-kit.js";
@@ -171,4 +172,4 @@ class CascadeStage extends GridStage<CascadeRound, CascadeHistory> {
   }
 }
 
-window.GameStages.cascade = new CascadeStage();
+registerStage("cascade", new CascadeStage());

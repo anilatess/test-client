@@ -1,4 +1,5 @@
 /** Triple Spirits: sütun-öncelikli ızgara, grid[col][row]. */
+import { registerStage } from "./registry.js";
 import {
   GridStage,
   LINE_SKIN,
@@ -236,4 +237,4 @@ class HoldWinStage extends GridStage<HoldWinRound, HoldWinRound> {
   }
 }
 
-window.GameStages["triple-spirits"] = new HoldWinStage();
+registerStage("triple-spirits", new HoldWinStage());
