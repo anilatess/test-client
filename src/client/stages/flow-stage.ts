@@ -6,10 +6,11 @@
  *   transfer -> bloom -> çarpan karoları (m) -> silme -> yerçekimi -> refill.
  * Çarpan katmanı sunucudan gelir (otoriter); koordinatlar reel-major: pos = reel * ROWS + row.
  */
-import { BaseStage } from "./base-stage.js";
+import { HudStage, stat, type StageSkin } from "./hud-stage.js";
+import { SpinCheats } from "./spin-cheats.js";
 import { stageBus } from "../stage-bus.js";
 import { stageConfig } from "../stage-config.js";
-import { clear, clone, el, money, roundMoney, sleep } from "../stage-kit.js";
+import { clone, el, money, roundMoney, sleep, wait } from "../stage-kit.js";
 import { registerStage } from "./registry.js";
 
 const ROWS = 5;
@@ -92,99 +93,39 @@ const isFlower = (c: Cell): c is FlowerCell => c !== 0 && c.length === 2 && c[0]
 const fmt = (v: unknown): string => money(v);
 const fmtMult = (v: number): string => String(roundMoney(v));
 
-interface Els {
-  board: HTMLElement;
-  hudWin: HTMLElement;
-  hudScatters: HTMLElement;
-  hudStep: HTMLElement;
-  hudFs: HTMLElement;
-  force: HTMLSelectElement;
-  seed: HTMLInputElement;
-  stopIndices: HTMLInputElement;
-}
+const SKIN: StageSkin = {
+  prefix: "bloom",
+  stage: "stage stage-flow",
+  layout: "stage-flow-layout",
+};
 
-class FlowStage extends BaseStage<FlowRound, FlowHistory> {
+class FlowStage extends HudStage<FlowRound, FlowHistory> {
+  protected readonly skin = SKIN;
+  protected override readonly cheats = new SpinCheats({
+    forces: ["scatter"],
+    stopPlaceholder: "5,12,3,8,0,14",
+    stopUnit: "col",
+  });
+
   private grid: Grid = emptyGrid();
   private mults: Matrix = zeros();
-  private els: Els | null = null;
 
-  mount(root: HTMLElement): void {
-    clear(root);
-    root.className = "stage stage-flow";
-    root.innerHTML = `
-      <div class="stage-flow-layout">
-        <div class="bloom-board" data-flow="board"></div>
-        <div class="stage-hud">
-          <div class="stage-cheat">
-            <label>Force
-              <select class="form-select form-select-sm" data-flow="force">
-                <option value="">off</option>
-                <option value="scatter">scatter</option>
-              </select>
-            </label>
-            <label>Seed
-              <input
-                class="form-control form-control-sm"
-                data-flow="seed"
-                type="number"
-                step="1"
-                placeholder="auto"
-              />
-            </label>
-            <label>Stop Indices
-              <input
-                class="form-control form-control-sm"
-                data-flow="stopIndices"
-                type="text"
-                placeholder="5,12,3,8,0,14"
-              />
-            </label>
-            <small>Force outcome arar. Seed doldurursan ayni spin replay olur. Stop indices: virgülle ayrilmis col baslangiclari.</small>
-          </div>
-          <div class="stage-stat"><span>Round Win</span><b data-flow="win">0.00</b></div>
-          <div class="stage-stat"><span>Scatters</span><b data-flow="scatters">-</b></div>
-          <div class="stage-stat"><span>Step</span><b data-flow="step">-</b></div>
-          <div class="stage-stat"><span>Free Spins</span><b data-flow="fs">-</b></div>
-          <div class="stage-notes"></div>
-        </div>
-      </div>`;
+  protected hudTemplate(): string {
+    return (
+      this.cheats.template() +
+      stat("Round Win", "win", "0.00") +
+      stat("Scatters", "scatters") +
+      stat("Step", "step") +
+      stat("Free Spins", "fs")
+    );
+  }
 
-    const q = <T extends HTMLElement>(name: string) =>
-      root.querySelector<T>(`[data-flow="${name}"]`)!;
-    this.els = {
-      board: q("board"),
-      hudWin: q("win"),
-      hudScatters: q("scatters"),
-      hudStep: q("step"),
-      hudFs: q("fs"),
-      force: q("force"),
-      seed: q("seed"),
-      stopIndices: q("stopIndices"),
-    };
-    for (let i = 0; i < ROWS * COLS; i += 1) this.els.board.appendChild(el("div", "bloom-cell"));
+  protected override afterMount(): void {
+    for (let i = 0; i < ROWS * COLS; i += 1) this.board.appendChild(el("div", "bloom-cell"));
 
     this.grid = emptyGrid();
     this.mults = zeros();
     this.renderBoard();
-  }
-
-  getSpinInput(): Record<string, unknown> {
-    const extra: Record<string, unknown> = {};
-    const force = this.els?.force.value;
-    if (force === "scatter") extra.force = force;
-
-    const seedRaw = this.els?.seed.value.trim();
-    if (seedRaw) {
-      const seed = Number(seedRaw);
-      if (Number.isInteger(seed)) extra.seed = seed;
-    }
-
-    const stopRaw = this.els?.stopIndices.value.trim();
-    if (stopRaw) {
-      const indices = stopRaw.split(",").map(Number).filter(Number.isInteger);
-      if (indices.length > 0) extra.stopIndices = indices;
-    }
-    return extra;
   }
 
   protected isPlayable(round: FlowRound): boolean {
@@ -192,7 +133,7 @@ class FlowStage extends BaseStage<FlowRound, FlowHistory> {
   }
 
   protected onReset(history: FlowHistory): void {
-    if (!this.els || !history?.grid) return;
+    if (!this.isMounted || !history?.grid) return;
     this.grid = clone(history.grid);
     this.mults = history.freeSpin?.multipliers ? clone(history.freeSpin.multipliers) : zeros();
     this.renderBoard();
@@ -251,14 +192,9 @@ class FlowStage extends BaseStage<FlowRound, FlowHistory> {
   }
 
   // ------------------------------------------------------------------ render
-  private get ui(): Els {
-    if (!this.els) throw new Error("stage mount edilmedi");
-    return this.els;
-  }
-
   /** DOM satır-major (row * COLS + reel), state reel-major. */
   private cellEl(reel: number, row: number): HTMLElement {
-    return this.ui.board.children[row * COLS + reel] as HTMLElement;
+    return this.board.children[row * COLS + reel] as HTMLElement;
   }
 
   private renderCell(reel: number, row: number): void {
@@ -300,11 +236,12 @@ class FlowStage extends BaseStage<FlowRound, FlowHistory> {
   }
 
   private setHud(patch: HudPatch): void {
-    const ui = this.ui;
-    if (patch.win !== undefined) ui.hudWin.textContent = fmt(patch.win);
-    if (patch.scatters !== undefined) ui.hudScatters.textContent = String(patch.scatters);
-    if (patch.step !== undefined) ui.hudStep.textContent = patch.step;
-    if (patch.fs !== undefined) ui.hudFs.textContent = patch.fs;
+    this.setText({
+      win: patch.win === undefined ? undefined : fmt(patch.win),
+      scatters: patch.scatters === undefined ? undefined : String(patch.scatters),
+      step: patch.step,
+      fs: patch.fs,
+    });
   }
 
   private updateFsHud(round: FlowRound): void {
@@ -321,7 +258,7 @@ class FlowStage extends BaseStage<FlowRound, FlowHistory> {
 
   private centerOf(reel: number, row: number): [number, number] {
     const cell = this.cellEl(reel, row).getBoundingClientRect();
-    const board = this.ui.board.getBoundingClientRect();
+    const board = this.board.getBoundingClientRect();
     return [cell.left - board.left + cell.width / 2, cell.top - board.top + cell.height / 2];
   }
 
@@ -332,7 +269,7 @@ class FlowStage extends BaseStage<FlowRound, FlowHistory> {
     dot.style.background = colorHex;
     const [x0, y0] = waypoints[0];
     dot.style.transform = `translate(${x0}px, ${y0}px)`;
-    this.ui.board.appendChild(dot);
+    this.board.appendChild(dot);
     dot.getBoundingClientRect();
 
     const legMs = (T.transfer * stageConfig.speed) / (waypoints.length - 1);
@@ -340,7 +277,7 @@ class FlowStage extends BaseStage<FlowRound, FlowHistory> {
     for (let i = 1; i < waypoints.length; i += 1) {
       const [x, y] = waypoints[i];
       dot.style.transform = `translate(${x}px, ${y}px)`;
-      await new Promise((r) => setTimeout(r, legMs));
+      await wait(legMs);
     }
     dot.remove();
   }
@@ -474,7 +411,7 @@ class FlowStage extends BaseStage<FlowRound, FlowHistory> {
     this.renderBoard();
     if (stageConfig.speed <= 0 || Object.keys(offsets).length === 0) return;
 
-    const board = this.ui.board;
+    const { board } = this;
     const cellH = (board.children[0] as HTMLElement).getBoundingClientRect().height + 6;
     for (const [key, drop] of Object.entries(offsets)) {
       if (drop <= 0) continue;

@@ -1,16 +1,10 @@
-import { BaseStage } from "./base-stage.js";
+import { HudStage, type StageSkin } from "./hud-stage.js";
 import { stageBus } from "../stage-bus.js";
 import { clear, colorForId, el, money, sleep } from "../stage-kit.js";
 
 export type Grid = (number | null)[][];
 
-export interface GridSkin {
-  prefix: string; // CSS önek: "line" -> line-board, line-cell, line-sym ...
-  stage: string; // kök element sınıfı
-  layout: string; // board + HUD'ı saran kutu
-}
-
-export const LINE_SKIN: GridSkin = {
+export const LINE_SKIN: StageSkin = {
   prefix: "line",
   stage: "stage stage-line",
   layout: "stage-line-layout",
@@ -42,17 +36,6 @@ export interface CoinBoost {
   addedAmount?: number;
 }
 
-export interface CheatOptions {
-  forces: readonly string[];
-  stopPlaceholder: string;
-  stopUnit: string;
-}
-
-/** HUD'daki tek bir "etiket: değer" satırı. */
-export function stat(label: string, key: string, initial = "-", tag: "b" | "code" = "b"): string {
-  return `<div class="stage-stat"><span>${label}</span><${tag} data-hud="${key}">${initial}</${tag}></div>`;
-}
-
 export function symbolMeta(table: Record<number, SymbolMeta>, id: number): SymbolMeta {
   return table[id] ?? { label: `SYM ${id}`, color: colorForId(id) };
 }
@@ -75,63 +58,15 @@ export function isProgressCell(progress: Progress | undefined, col: number, row:
 }
 
 /**
- * Izgara tabanlı stage'lerin ortak iskeleti: mount şablonu, HUD alanları,
- * hücre çizimi, vurgulama ve spin hile paneli burada. Alt sınıf sadece
- * oyuna özel veriyi ve metinleri yazar.
+ * Izgara tabanlı stage'lerin ortak iskeleti: hücre çizimi ve vurgulama burada.
+ * Mount şablonu, HUD alanları ve hile paneli HudStage'den gelir; alt sınıf
+ * sadece oyuna özel veriyi ve metinleri yazar.
  */
-export abstract class GridStage<TRound, THistory> extends BaseStage<TRound, THistory> {
-  protected abstract readonly skin: GridSkin;
-  protected abstract hudTemplate(): string;
-
+export abstract class GridStage<TRound, THistory> extends HudStage<TRound, THistory> {
   protected readonly timing = { reveal: 120, win: 700, pause: 350 };
 
   // clearHighlights'ın temizlediği sınıflar. Alt sınıf kendi sınıflarını ekleyebilir.
   protected readonly highlightClasses: readonly string[] = ["is-win", "is-dim"];
-
-  // mount sırasında bulunan [data-hud] elemanları. Başka stage mount edilince
-  // bunlar DOM'dan kopar, böylece eski stage'in animasyon döngüleri kendiliğinden durur.
-  private fields = new Map<string, HTMLElement>();
-
-  mount(root: HTMLElement): void {
-    this.beforeMount();
-    clear(root);
-    root.className = this.skin.stage;
-    root.innerHTML = `
-      <div class="${this.skin.layout}">
-        <div class="${this.skin.prefix}-board" data-hud="board"></div>
-        <div class="stage-hud">${this.hudTemplate()}<div class="stage-notes"></div></div>
-      </div>`;
-
-    this.fields = new Map(
-      Array.from(root.querySelectorAll<HTMLElement>("[data-hud]"), (e): [string, HTMLElement] => [
-        e.dataset.hud!,
-        e,
-      ]),
-    );
-  }
-
-  protected beforeMount(): void {}
-
-  protected get isMounted(): boolean {
-    return this.fields.size > 0;
-  }
-
-  protected field<T extends HTMLElement = HTMLElement>(key: string): T {
-    const found = this.fields.get(key);
-    if (!found) throw new Error(`Stage mount edilmedi ya da '${key}' alani yok`);
-    return found as T;
-  }
-
-  protected get board(): HTMLElement {
-    return this.field("board");
-  }
-
-  /** HUD alanlarına yazı yazar; undefined olanları atlar. */
-  protected setText(values: Record<string, string | undefined>): void {
-    for (const [key, text] of Object.entries(values)) {
-      if (text !== undefined) this.field(key).textContent = text;
-    }
-  }
 
   // ---- hücreler ----
 
@@ -230,47 +165,5 @@ export abstract class GridStage<TRound, THistory> extends BaseStage<TRound, THis
       await sleep(this.timing.win);
       await sleep(this.timing.pause);
     }
-  }
-
-  // ---- spin hile paneli (force / seed / stop indices) ----
-
-  protected cheatPanel({ forces, stopPlaceholder, stopUnit }: CheatOptions): string {
-    const options = forces.map((f) => `<option value="${f}">${f}</option>`).join("");
-    return `
-      <div class="stage-cheat">
-        <label>Force
-          <select class="form-select form-select-sm" data-hud="force">
-            <option value="">off</option>${options}
-          </select>
-        </label>
-        <label>Seed
-          <input class="form-control form-control-sm" data-hud="seed" type="number" step="1" placeholder="auto" />
-        </label>
-        <label>Stop Indices
-          <input class="form-control form-control-sm" data-hud="stopIndices" type="text" placeholder="${stopPlaceholder}" />
-        </label>
-        <small>Force outcome arar. Seed doldurursan ayni spin replay olur. Stop indices: virgülle ayrilmis ${stopUnit} baslangiclari.</small>
-      </div>`;
-  }
-
-  protected readCheats(forces: readonly string[]): Record<string, unknown> {
-    const extra: Record<string, unknown> = {};
-    if (!this.isMounted) return extra;
-
-    const force = this.field<HTMLSelectElement>("force").value;
-    if (forces.includes(force)) extra.force = force;
-
-    const seedRaw = this.field<HTMLInputElement>("seed").value.trim();
-    if (seedRaw) {
-      const seed = Number(seedRaw);
-      if (Number.isInteger(seed)) extra.seed = seed;
-    }
-
-    const stopRaw = this.field<HTMLInputElement>("stopIndices").value.trim();
-    if (stopRaw) {
-      const indices = stopRaw.split(",").map(Number).filter(Number.isInteger);
-      if (indices.length > 0) extra.stopIndices = indices;
-    }
-    return extra;
   }
 }

@@ -1,5 +1,7 @@
 import { registerStage } from "./registry.js";
-import { GridStage, stat, type GridSkin } from "./grid-stage.js";
+import { GridStage } from "./grid-stage.js";
+import { stat, type StageSkin } from "./hud-stage.js";
+import { SpinCheats } from "./spin-cheats.js";
 import { stageBus } from "../stage-bus.js";
 import { clone, colorForId, el, money, roundMoney, sleep } from "../stage-kit.js";
 
@@ -31,7 +33,7 @@ interface CascadeHistory {
   steps?: CascadeStep[];
 }
 
-const CASCADE_SKIN: GridSkin = {
+const CASCADE_SKIN: StageSkin = {
   prefix: "casc",
   stage: "stage stage-cascade",
   layout: "stage-cascade-layout",
@@ -42,7 +44,6 @@ const SYMBOL_NAMES: Record<number, string> = {
   6: "SYM6", 7: "SYM7", 8: "SYM8", 9: "SYM9", 10: "SUSCA", 11: "MLTP",
 };
 
-const FORCES = ["scatter"] as const;
 const T = { explode: 520, settle: 340, pause: 260 };
 
 function fsText(round: CascadeRound): string {
@@ -66,19 +67,20 @@ function multiplierMap(multipliers: CascadeStep["multipliers"]): Record<string, 
 
 class CascadeStage extends GridStage<CascadeRound, CascadeHistory> {
   protected readonly skin = CASCADE_SKIN;
+  protected override readonly cheats = new SpinCheats({
+    forces: ["scatter"],
+    stopPlaceholder: "5,12,3,8,0,14",
+    stopUnit: "col",
+  });
 
   protected hudTemplate(): string {
     return (
-      this.cheatPanel({ forces: FORCES, stopPlaceholder: "5,12,3,8,0,14", stopUnit: "col" }) +
+      this.cheats.template() +
       stat("Round Win", "win", "0.00") +
       stat("Step", "step") +
       stat("Event", "event") +
       stat("Free Spins", "fs")
     );
-  }
-
-  getSpinInput(): Record<string, unknown> {
-    return this.readCheats(FORCES);
   }
 
   protected isPlayable(round: CascadeRound): boolean {

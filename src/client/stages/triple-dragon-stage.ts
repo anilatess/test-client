@@ -3,13 +3,13 @@ import {
   GridStage,
   LINE_SKIN,
   isProgressCell,
-  stat,
   symbolMeta,
   type CoinBoost,
   type GridWin,
   type Progress,
   type SymbolMeta,
 } from "./grid-stage.js";
+import { stat } from "./hud-stage.js";
 import { stageBus } from "../stage-bus.js";
 import { clone, money, sleep } from "../stage-kit.js";
 

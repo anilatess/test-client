@@ -1,5 +1,7 @@
 import { registerStage } from "./registry.js";
-import { GridStage, LINE_SKIN, stat, type GridWin } from "./grid-stage.js";
+import { GridStage, LINE_SKIN, type GridWin } from "./grid-stage.js";
+import { stat } from "./hud-stage.js";
+import { SpinCheats } from "./spin-cheats.js";
 import { stageBus } from "../stage-bus.js";
 import { clone, colorForId, money, roundMoney, sleep, wait } from "../stage-kit.js";
 
@@ -33,7 +35,6 @@ const SYMBOL_NAMES: Record<number, string> = {
   4: "AN4", 3: "ACE", 2: "KNG", 1: "QUE", 0: "JCK",
 };
 
-const FORCES = ["scatter", "bonus"] as const;
 const T = { win: 900, pause: 500 };
 // Döngü gerçek zamanla çalışır, anlık modda bile görünür kalsın.
 const LOOP_MS = 850;
@@ -51,11 +52,16 @@ function fsText(round: LineRound): string {
 
 class LineStage extends GridStage<LineRound, LineHistory> {
   protected readonly skin = LINE_SKIN;
+  protected override readonly cheats = new SpinCheats({
+    forces: ["scatter", "bonus"],
+    stopPlaceholder: "5,12,3",
+    stopUnit: "reel",
+  });
   private loop: { cancelled: boolean } | null = null;
 
   protected hudTemplate(): string {
     return (
-      this.cheatPanel({ forces: FORCES, stopPlaceholder: "5,12,3", stopUnit: "reel" }) +
+      this.cheats.template() +
       stat("Total Win", "win", "0.00") +
       stat("Event", "event") +
       stat("Free Spins", "fs")
@@ -64,10 +70,6 @@ class LineStage extends GridStage<LineRound, LineHistory> {
 
   protected override beforeMount(): void {
     this.stopLoop();
-  }
-
-  getSpinInput(): Record<string, unknown> {
-    return this.readCheats(FORCES);
   }
 
   protected isPlayable(round: LineRound): boolean {

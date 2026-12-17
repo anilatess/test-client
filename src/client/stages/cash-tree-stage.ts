@@ -1,6 +1,7 @@
 /** Cash Tree: sunucu otoriteli görselleştirici (outcomes[] protokolü). */
 import { registerStage } from "./registry.js";
-import { GridStage, LINE_SKIN, stat, type GridSkin } from "./grid-stage.js";
+import { GridStage, LINE_SKIN } from "./grid-stage.js";
+import { stat, type StageSkin } from "./hud-stage.js";
 import { stageBus } from "../stage-bus.js";
 import { colorForId, money, roundMoney, sleep, toNumber, wait } from "../stage-kit.js";
 
@@ -51,7 +52,7 @@ interface HighlightStep {
   cells: number[][]; // [reel, row]
 }
 
-const SKIN: GridSkin = { ...LINE_SKIN, stage: "stage stage-line stage-cash-tree" };
+const SKIN: StageSkin = { ...LINE_SKIN, stage: "stage stage-line stage-cash-tree" };
 
 const SYMBOL_LABELS: Record<number, string> = {
   0: "L1", 1: "L2", 2: "L3", 3: "L4", 4: "M1", 5: "H1",
