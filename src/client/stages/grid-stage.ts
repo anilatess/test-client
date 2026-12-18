@@ -1,3 +1,4 @@
+import { HighlightLoop } from "./highlight-loop.js";
 import { HudStage, type StageSkin } from "./hud-stage.js";
 import { stageBus } from "../stage-bus.js";
 import { clear, colorForId, el, money, sleep } from "../stage-kit.js";
@@ -67,6 +68,12 @@ export abstract class GridStage<TRound, THistory> extends HudStage<TRound, THist
 
   // clearHighlights'ın temizlediği sınıflar. Alt sınıf kendi sınıflarını ekleyebilir.
   protected readonly highlightClasses: readonly string[] = ["is-win", "is-dim"];
+
+  private readonly winLoop = new HighlightLoop();
+
+  protected override beforeMount(): void {
+    this.stopWinLoop();
+  }
 
   // ---- hücreler ----
 
@@ -156,6 +163,16 @@ export abstract class GridStage<TRound, THistory> extends HudStage<TRound, THist
   /** rows[reel] = o reel'de kazanan satır. */
   protected highlightLine(rows: readonly number[]): void {
     this.highlightCells(rows.map((row, col) => [col, row]));
+  }
+
+  /** Vurgu adımlarını stopWinLoop() çağrılana ya da tahta DOM'dan kopana kadar döndürür. */
+  protected startWinLoop<T>(items: readonly T[], show: (item: T) => void, intervalMs: number): void {
+    this.winLoop.start(items, show, intervalMs, () => this.isMounted && this.board.isConnected);
+  }
+
+  protected stopWinLoop(): void {
+    this.winLoop.stop();
+    this.clearHighlights();
   }
 
   protected async playLineWins(wins: readonly GridWin[]): Promise<void> {

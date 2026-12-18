@@ -3,18 +3,12 @@ import { GridStage, LINE_SKIN, type GridWin } from "./grid-stage.js";
 import { stat } from "./hud-stage.js";
 import { SpinCheats } from "./spin-cheats.js";
 import { stageBus } from "../stage-bus.js";
-import { clone, colorForId, money, roundMoney, sleep, wait } from "../stage-kit.js";
+import { freeSpinText, type FreeSpinInfo } from "./free-spin.js";
+import { clone, colorForId, money, roundMoney, sleep } from "../stage-kit.js";
 
 interface Win extends Omit<GridWin, "positions"> {
   positions: number[] | number[][]; // payline: reel başına satır, scatter: [col,row] listesi
   temp?: { awardedFreespin?: number };
-}
-
-interface FreeSpin {
-  totalRounds?: number;
-  playedRounds?: number;
-  featureWin?: number;
-  extraRounds?: number;
 }
 
 interface LineRound {
@@ -23,7 +17,7 @@ interface LineRound {
   totalWin?: number;
   winEventType?: string;
   nextAction?: string;
-  freeSpin?: FreeSpin;
+  freeSpin?: FreeSpinInfo;
 }
 
 interface LineHistory {
@@ -41,14 +35,8 @@ const LOOP_MS = 850;
 
 const isScatterWin = (win: Win): boolean => win.line === -1 || Array.isArray(win.positions?.[0]);
 
-function fsText(round: LineRound): string {
-  const fs = round.freeSpin;
-  if (!fs) return "-";
-  const remaining = (fs.totalRounds ?? 0) - (fs.playedRounds ?? 0);
-  let text = `${remaining}/${fs.totalRounds} kaldi | feature ${money(fs.featureWin || 0)}`;
-  if ((fs.extraRounds ?? 0) > 0) text += ` | +${fs.extraRounds}`;
-  return text;
-}
+const fsText = (round: LineRound): string =>
+  freeSpinText(round.freeSpin, (fs) => `feature ${money(fs.featureWin || 0)}`);
 
 class LineStage extends GridStage<LineRound, LineHistory> {
   protected readonly skin = LINE_SKIN;
@@ -57,7 +45,6 @@ class LineStage extends GridStage<LineRound, LineHistory> {
     stopPlaceholder: "5,12,3",
     stopUnit: "reel",
   });
-  private loop: { cancelled: boolean } | null = null;
 
   protected hudTemplate(): string {
     return (
@@ -68,16 +55,12 @@ class LineStage extends GridStage<LineRound, LineHistory> {
     );
   }
 
-  protected override beforeMount(): void {
-    this.stopLoop();
-  }
-
   protected isPlayable(round: LineRound): boolean {
     return Array.isArray(round?.reels);
   }
 
   protected onReset(history: LineHistory): void {
-    this.stopLoop();
+    this.stopWinLoop();
     if (!this.isMounted || !Array.isArray(history?.reels)) return;
     this.renderReels(history.reels);
     stageBus.setStatus("idle", "idle reels");
@@ -86,7 +69,7 @@ class LineStage extends GridStage<LineRound, LineHistory> {
   }
 
   protected async onPlayRound(round: LineRound): Promise<void> {
-    this.stopLoop();
+    this.stopWinLoop();
     this.renderReels(clone(round.reels || []));
     stageBus.setStatus("busy", "revealing");
     this.setHud({ win: 0, event: round.winEventType || "-", fs: fsText(round) });
@@ -123,7 +106,7 @@ class LineStage extends GridStage<LineRound, LineHistory> {
     );
 
     // Kazançlar, durum değişene kadar döngüyle görünür kalır.
-    this.startLoop(ws);
+    this.startWinLoop(ws, (win) => this.highlightWin(win, true), LOOP_MS);
   }
 
   private renderReels(reels: number[][]): void {
@@ -139,12 +122,6 @@ class LineStage extends GridStage<LineRound, LineHistory> {
       event: patch.event,
       fs: patch.fs,
     });
-  }
-
-  private stopLoop(): void {
-    if (this.loop) this.loop.cancelled = true;
-    this.loop = null;
-    this.clearHighlights();
   }
 
   /** Tek bir kazancı vurgular (istenirse üstünde küçük bir etiketle). */
@@ -167,24 +144,6 @@ class LineStage extends GridStage<LineRound, LineHistory> {
       cell.classList.toggle("is-dim", !hit);
       cell.classList.toggle("is-win", hit);
     }
-  }
-
-  /** stopLoop() çağrılana kadar tüm kazançları sırayla döndürür. */
-  private startLoop(wins: Win[]): void {
-    if (!wins.length) return;
-    const token = { cancelled: false };
-    this.loop = token;
-
-    void (async () => {
-      let i = 0;
-      while (!token.cancelled) {
-        // Tahta değiştiyse (başka stage mount edildiyse) otomatik dur.
-        if (!this.isMounted || !this.board.isConnected) break;
-        this.highlightWin(wins[i % wins.length], true);
-        i += 1;
-        await wait(LOOP_MS);
-      }
-    })();
   }
 }
 

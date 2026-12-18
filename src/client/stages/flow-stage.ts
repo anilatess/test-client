@@ -6,6 +6,7 @@
  *   transfer -> bloom -> çarpan karoları (m) -> silme -> yerçekimi -> refill.
  * Çarpan katmanı sunucudan gelir (otoriter); koordinatlar reel-major: pos = reel * ROWS + row.
  */
+import { freeSpinText, type FreeSpinInfo } from "./free-spin.js";
 import { HudStage, stat, type StageSkin } from "./hud-stage.js";
 import { SpinCheats } from "./spin-cheats.js";
 import { stageBus } from "../stage-bus.js";
@@ -57,13 +58,7 @@ interface FlowRound {
   scatters?: unknown[];
   isCapped?: boolean;
   clientAction?: string;
-  freeSpin?: {
-    multipliers?: Matrix;
-    totalRounds: number;
-    playedRounds: number;
-    featureWin: number;
-    extraRounds?: number;
-  };
+  freeSpin?: FreeSpinInfo & { multipliers?: Matrix };
 }
 
 interface FlowHistory {
@@ -92,6 +87,9 @@ const isFlower = (c: Cell): c is FlowerCell => c !== 0 && c.length === 2 && c[0]
 
 const fmt = (v: unknown): string => money(v);
 const fmtMult = (v: number): string => String(roundMoney(v));
+
+const fsText = (round: FlowRound): string =>
+  freeSpinText(round.freeSpin, (fs) => `feature ${fmt(fs.featureWin)}`, "RETRIGGER +");
 
 const SKIN: StageSkin = {
   prefix: "bloom",
@@ -157,7 +155,7 @@ class FlowStage extends HudStage<FlowRound, FlowHistory> {
     const stepCount = round.steps.length;
     let accumulated = 0;
     this.setHud({ win: 0, scatters: round.scatters?.length ?? "-", step: `0/${stepCount}` });
-    this.updateFsHud(round);
+    this.setHud({ fs: fsText(round) });
     await sleep(T.pause);
 
     for (let i = 0; i < stepCount; i += 1) {
@@ -242,18 +240,6 @@ class FlowStage extends HudStage<FlowRound, FlowHistory> {
       step: patch.step,
       fs: patch.fs,
     });
-  }
-
-  private updateFsHud(round: FlowRound): void {
-    const fs = round.freeSpin;
-    if (!fs) {
-      this.setHud({ fs: "-" });
-      return;
-    }
-    const remaining = fs.totalRounds - fs.playedRounds;
-    let text = `${remaining}/${fs.totalRounds} kaldi | feature ${fmt(fs.featureWin)}`;
-    if ((fs.extraRounds ?? 0) > 0) text += ` | RETRIGGER +${fs.extraRounds}`;
-    this.setHud({ fs: text });
   }
 
   private centerOf(reel: number, row: number): [number, number] {

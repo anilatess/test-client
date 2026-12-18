@@ -1,18 +1,17 @@
 /** Triple Spirits: sütun-öncelikli ızgara, grid[col][row]. */
 import { registerStage } from "./registry.js";
 import {
-  GridStage,
   LINE_SKIN,
   isProgressCell,
   symbolMeta,
   type CoinBoost,
-  type GridWin,
   type Progress,
   type SymbolMeta,
 } from "./grid-stage.js";
 import { stat } from "./hud-stage.js";
+import { WinSituationStage, type WinSituationRound } from "./win-situation-stage.js";
 import { stageBus } from "../stage-bus.js";
-import { clone, money, sleep } from "../stage-kit.js";
+import { clone, money } from "../stage-kit.js";
 
 type TileTier = "grand" | "major" | "minor" | "mini";
 
@@ -33,12 +32,10 @@ interface Respin {
   featureWin?: number;
 }
 
-interface HoldWinRound {
+interface HoldWinRound extends WinSituationRound {
   grid: number[][];
   totalWin?: number;
   winEventType?: string;
-  winSituations?: GridWin[];
-  nextAction?: string;
   progress?: Progress;
   respin?: Respin;
   boosters?: {
@@ -148,8 +145,9 @@ function featureEventNotes(round: HoldWinRound): string[] {
   return messages;
 }
 
-class HoldWinStage extends GridStage<HoldWinRound, HoldWinRound> {
+class HoldWinStage extends WinSituationStage<HoldWinRound> {
   protected readonly skin = LINE_SKIN;
+  protected readonly busyLabel = "hold & win";
 
   protected hudTemplate(): string {
     return (
@@ -175,23 +173,16 @@ class HoldWinStage extends GridStage<HoldWinRound, HoldWinRound> {
     stageBus.note("init history loaded (grid col-major)", "ok");
   }
 
-  protected async onPlayRound(round: HoldWinRound): Promise<void> {
-    this.renderBoard(round);
-    this.setHud(round);
-    stageBus.setStatus("busy", "hold & win");
-    await sleep(this.timing.reveal);
-
-    const wins = Array.isArray(round.winSituations) ? round.winSituations : [];
-    await this.playLineWins(wins);
-
-    this.highlightFeatureEvents(round);
-    for (const message of featureEventNotes(round)) stageBus.note(message, "warn");
-
-    stageBus.note(protocolSummary(round), wins.length ? "ok" : "");
-    stageBus.setStatus("ok", round.nextAction ? `next: ${round.nextAction}` : "ready");
+  protected protocolNote(round: HoldWinRound): string {
+    return protocolSummary(round);
   }
 
-  private renderBoard(round: HoldWinRound): void {
+  protected announceFeatures(round: HoldWinRound): void {
+    this.highlightFeatureEvents(round);
+    for (const message of featureEventNotes(round)) stageBus.note(message, "warn");
+  }
+
+  protected renderBoard(round: HoldWinRound): void {
     const overlays = featureCellMap(round);
 
     this.renderGrid(clone(round.grid), (symbolId, cell, col, row) => {
@@ -208,7 +199,7 @@ class HoldWinStage extends GridStage<HoldWinRound, HoldWinRound> {
     });
   }
 
-  private setHud(round: HoldWinRound): void {
+  protected setHud(round: HoldWinRound): void {
     this.setText({
       win: money(round.totalWin || 0),
       event: round.winEventType || "-",

@@ -3,7 +3,7 @@ import { registerStage } from "./registry.js";
 import { GridStage, LINE_SKIN } from "./grid-stage.js";
 import { stat, type StageSkin } from "./hud-stage.js";
 import { stageBus } from "../stage-bus.js";
-import { colorForId, money, roundMoney, sleep, toNumber, wait } from "../stage-kit.js";
+import { colorForId, money, roundMoney, sleep, toNumber } from "../stage-kit.js";
 
 interface Outcome {
   type?: string; // "base" | "free_spin" | "coin_feature"
@@ -106,7 +106,6 @@ class CashTreeStage extends GridStage<unknown, CashTreeHistory> {
 
   private reels: number[][] = [];
   private highlightSteps: HighlightStep[] = [];
-  private loop: { cancelled: boolean } | null = null;
 
   readonly isCashTreeRound = isCashTreeRound;
 
@@ -120,10 +119,6 @@ class CashTreeStage extends GridStage<unknown, CashTreeHistory> {
     );
   }
 
-  protected override beforeMount(): void {
-    this.stopLoop();
-  }
-
   override mount(root: HTMLElement): void {
     super.mount(root);
     this.reels = [];
@@ -135,7 +130,7 @@ class CashTreeStage extends GridStage<unknown, CashTreeHistory> {
   }
 
   protected onReset(history: CashTreeHistory): void {
-    this.stopLoop();
+    this.stopWinLoop();
     if (!this.isMounted) return;
 
     if (!history) {
@@ -158,7 +153,7 @@ class CashTreeStage extends GridStage<unknown, CashTreeHistory> {
 
     const lastOutcome = history.outcomes?.[history.outcomes.length - 1];
     this.highlightSteps = this.buildHighlightSteps(lastOutcome);
-    if (this.highlightSteps.length) this.startLoop(this.highlightSteps);
+    this.startStepLoop();
     stageBus.setStatus("idle", this.reels.length ? "history" : "no grid in history");
   }
 
@@ -172,7 +167,7 @@ class CashTreeStage extends GridStage<unknown, CashTreeHistory> {
       return;
     }
 
-    this.stopLoop();
+    this.stopWinLoop();
     stageBus.setStatus("busy", "cash tree");
 
     const cup = round.coinBowlState;
@@ -225,7 +220,7 @@ class CashTreeStage extends GridStage<unknown, CashTreeHistory> {
       "ok",
     );
     stageBus.setStatus("ok", this.highlightSteps.length ? "wins looping" : "idle");
-    this.startLoop(this.highlightSteps);
+    this.startStepLoop();
   }
 
   private async replayOutcome(outcome: Outcome): Promise<HighlightStep[]> {
@@ -327,26 +322,8 @@ class CashTreeStage extends GridStage<unknown, CashTreeHistory> {
     if (withPop && step.cells[0]) this.addPop(this.cellEl(step.cells[0][0], step.cells[0][1]), step.label);
   }
 
-  private stopLoop(): void {
-    if (this.loop) this.loop.cancelled = true;
-    this.loop = null;
-    this.clearHighlights();
-  }
-
-  private startLoop(steps: HighlightStep[]): void {
-    if (!steps.length) return;
-    const token = { cancelled: false };
-    this.loop = token;
-
-    void (async () => {
-      let i = 0;
-      while (!token.cancelled) {
-        if (!this.isMounted || !this.board.isConnected) break;
-        this.applyHighlightStep(steps[i % steps.length], true);
-        i += 1;
-        await wait(LOOP_MS);
-      }
-    })();
+  private startStepLoop(): void {
+    this.startWinLoop(this.highlightSteps, (step) => this.applyHighlightStep(step, true), LOOP_MS);
   }
 }
 

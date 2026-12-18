@@ -1,5 +1,6 @@
 import { registerStage } from "./registry.js";
 import { GridStage } from "./grid-stage.js";
+import { freeSpinText, type FreeSpinInfo } from "./free-spin.js";
 import { stat, type StageSkin } from "./hud-stage.js";
 import { SpinCheats } from "./spin-cheats.js";
 import { stageBus } from "../stage-bus.js";
@@ -21,12 +22,7 @@ interface CascadeRound {
   winEventType?: string;
   isCapped?: boolean;
   scatters?: { winAmount?: number; count?: number }[];
-  freeSpin?: {
-    totalRounds?: number;
-    playedRounds?: number;
-    globalMultiplier?: number;
-    extraRounds?: number;
-  };
+  freeSpin?: FreeSpinInfo;
 }
 
 interface CascadeHistory {
@@ -46,14 +42,8 @@ const SYMBOL_NAMES: Record<number, string> = {
 
 const T = { explode: 520, settle: 340, pause: 260 };
 
-function fsText(round: CascadeRound): string {
-  const fs = round.freeSpin;
-  if (!fs) return "-";
-  const remaining = (fs.totalRounds ?? 0) - (fs.playedRounds ?? 0);
-  let text = `${remaining}/${fs.totalRounds} kaldi | x${fs.globalMultiplier ?? 1}`;
-  if ((fs.extraRounds ?? 0) > 0) text += ` | +${fs.extraRounds}`;
-  return text;
-}
+const fsText = (round: CascadeRound): string =>
+  freeSpinText(round.freeSpin, (fs) => `x${fs.globalMultiplier ?? 1}`);
 
 /** "col-row" -> çarpan değeri */
 function multiplierMap(multipliers: CascadeStep["multipliers"]): Record<string, number> {

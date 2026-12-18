@@ -1,31 +1,23 @@
 import { registerStage } from "./registry.js";
 import {
-  GridStage,
   LINE_SKIN,
   isProgressCell,
   symbolMeta,
   type CoinBoost,
-  type GridWin,
   type Progress,
   type SymbolMeta,
 } from "./grid-stage.js";
+import type { FreeSpinInfo } from "./free-spin.js";
 import { stat } from "./hud-stage.js";
+import { WinSituationStage, type WinSituationRound } from "./win-situation-stage.js";
 import { stageBus } from "../stage-bus.js";
-import { clone, money, sleep } from "../stage-kit.js";
+import { clone, money } from "../stage-kit.js";
 
-interface FreeSpin {
-  totalRounds?: number;
-  playedRounds?: number;
-  featureWin?: number;
-}
-
-interface TripleDragonRound {
+interface TripleDragonRound extends WinSituationRound {
   reels: number[][];
   totalWin?: number;
   winEventType?: string;
-  winSituations?: GridWin[];
-  nextAction?: string;
-  freeSpin?: FreeSpin;
+  freeSpin?: FreeSpinInfo;
   progress?: Progress;
   boosters?: { reelBoost?: unknown; coinBoost?: CoinBoost | null; jackpot?: unknown };
 }
@@ -91,8 +83,9 @@ function coinBoostSummary(round: TripleDragonRound): string[] {
   return messages;
 }
 
-class TripleDragonStage extends GridStage<TripleDragonRound, TripleDragonRound> {
+class TripleDragonStage extends WinSituationStage<TripleDragonRound> {
   protected readonly skin = LINE_SKIN;
+  protected readonly busyLabel = "triple dragon response";
 
   protected hudTemplate(): string {
     return (
@@ -115,23 +108,16 @@ class TripleDragonStage extends GridStage<TripleDragonRound, TripleDragonRound> 
     stageBus.note("triple dragon init reels yuklendi", "ok");
   }
 
-  protected async onPlayRound(round: TripleDragonRound): Promise<void> {
-    this.renderBoard(round);
-    this.setHud(round);
-    stageBus.setStatus("busy", "triple dragon response");
-    await sleep(this.timing.reveal);
-
-    const wins = Array.isArray(round.winSituations) ? round.winSituations : [];
-    await this.playLineWins(wins);
-
-    this.highlightCoinBoost(round);
-    for (const message of coinBoostSummary(round)) stageBus.note(message, "warn");
-
-    stageBus.note(protocolSummary(round), wins.length ? "ok" : "");
-    stageBus.setStatus("ok", round.nextAction ? `next: ${round.nextAction}` : "ready");
+  protected protocolNote(round: TripleDragonRound): string {
+    return protocolSummary(round);
   }
 
-  private renderBoard(round: TripleDragonRound): void {
+  protected announceFeatures(round: TripleDragonRound): void {
+    this.highlightCoinBoost(round);
+    for (const message of coinBoostSummary(round)) stageBus.note(message, "warn");
+  }
+
+  protected renderBoard(round: TripleDragonRound): void {
     this.renderGrid(clone(round.reels), (id, cell, col, row) => {
       const meta = symbolMeta(SYMBOLS, id);
       this.paintSymbol(cell, meta);
@@ -140,7 +126,7 @@ class TripleDragonStage extends GridStage<TripleDragonRound, TripleDragonRound> 
     });
   }
 
-  private setHud(round: TripleDragonRound): void {
+  protected setHud(round: TripleDragonRound): void {
     this.setText({
       win: money(round.totalWin || 0),
       event: round.winEventType || "-",
